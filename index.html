@@ -2185,7 +2185,8 @@
         });
 
         document.getElementById('import-players-btn').addEventListener('click', () => {
-          const lines = (document.getElementById('bulk-players-text').value || '').split('\n').map(l => l.trim()).filter(Boolean);
+          const lines = (document.getElementById('bulk-players-text').value || '').split('
+').map(l => l.trim()).filter(Boolean);
           lines.forEach((line, idx) => {
             const parts = line.split(/[;|]/).map(s => s.trim());
             const nr = parts[0] || '—';
@@ -2285,11 +2286,22 @@
             <div class="row-form">
               ${['u18', 'h1', 'h2'].map(k => `<button type="button" class="btn ${k === tKey ? '' : 'secondary'} team-switch" data-team="${k}">${sData.teams[k].label}</button>`).join('')}
             </div>
-            <h3>Teams der Liga hinzufügen</h3>
+            <h3>Teams der Liga verwalten</h3>
             <form id="add-club-form" class="row-form">
               <input type="text" name="club" placeholder="Teamname" required />
               <button type="submit" class="btn">Team ergänzen</button>
             </form>
+            ${(team.clubs && team.clubs.length) ? `
+              <div class="row-form" style="margin-top:4px">
+                ${team.clubs.map((c, idx) => `
+                  <span class="badge" style="padding:6px 10px;font-size:12px;display:inline-flex;align-items:center;gap:6px">
+                    <span>${c}</span>
+                    <button type="button" class="btn secondary small edit-club-btn" data-idx="${idx}" title="Teamname korrigieren">Bearbeiten</button>
+                    <button type="button" class="btn danger small del-club-btn" data-idx="${idx}" title="Team aus Liga entfernen">Löschen</button>
+                  </span>
+                `).join('')}
+              </div>
+            ` : `<p class="muted" style="margin:4px 0 12px">Noch keine Liga-Teams eingetragen.</p>`}
             <h3>${editingMatch ? `Spiel bearbeiten (${team.label})` : `Spiel anlegen / Ergebnis eintragen (${team.label})`}</h3>
             <p class="muted">Spiele mit HTHC-Beteiligung werden automatisch in den Kalender übertragen.</p>
             <form id="add-match-form" class="row-form">
@@ -2441,6 +2453,36 @@
           }
         });
 
+        document.querySelectorAll('.edit-club-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            const currentName = team.clubs[idx];
+            if (currentName === undefined) return;
+            const nextRaw = window.prompt('Teamnamen korrigieren:', currentName);
+            if (nextRaw === null) return;
+            const nextName = nextRaw.trim();
+            if (!nextName || nextName === currentName) return;
+
+            team.clubs[idx] = nextName;
+            team.clubs = Array.from(new Set(team.clubs.filter(Boolean)));
+            (team.matches || []).forEach(m => {
+              if (m.home === currentName) m.home = nextName;
+              if (m.away === currentName) m.away = nextName;
+            });
+            render(true);
+          });
+        });
+
+        document.querySelectorAll('.del-club-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            const targetName = team.clubs[idx];
+            if (targetName === undefined) return;
+            team.clubs.splice(idx, 1);
+            render(true);
+          });
+        });
+
         const cancelMatchBtn = document.getElementById('cancel-edit-match');
         if (cancelMatchBtn) {
           cancelMatchBtn.addEventListener('click', () => {
@@ -2480,7 +2522,8 @@
         });
 
         document.getElementById('import-matches-btn').addEventListener('click', () => {
-          const lines = (document.getElementById('bulk-matches-text').value || '').split('\n').map(l => l.trim()).filter(Boolean);
+          const lines = (document.getElementById('bulk-matches-text').value || '').split('
+').map(l => l.trim()).filter(Boolean);
           lines.forEach((line, idx) => {
             const p = line.split(/[;|]/).map(s => s.trim());
             const home = p[2] || '';

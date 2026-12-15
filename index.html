@@ -212,6 +212,23 @@
       return `${y}-${m}-${day}`;
     }
 
+    function expandWeeklyDates(startIso, endIso) {
+      if (!startIso) return [];
+      const start = new Date(`${startIso}T12:00:00`);
+      if (Number.isNaN(start.getTime())) return [];
+      const end = endIso ? new Date(`${endIso}T12:00:00`) : start;
+      if (Number.isNaN(end.getTime()) || end < start) return [startIso];
+      const dates = [];
+      const cur = new Date(start);
+      let guard = 0;
+      while (cur <= end && guard < 104) {
+        dates.push(toIsoDate(cur));
+        cur.setDate(cur.getDate() + 7);
+        guard += 1;
+      }
+      return dates;
+    }
+
     function expandDateRange(startIso, endIso) {
       if (!startIso) return [];
       const start = new Date(`${startIso}T12:00:00`);
@@ -864,7 +881,11 @@
     function getAllCalendarItems(sData) {
       const items = [];
       (sData.calendarEvents || []).forEach(ev => {
-        const rangeLabel = (ev.endDate && ev.endDate !== ev.date) ? `${ev.date} bis ${ev.endDate}` : (ev.date || '—');
+        const isWeekly = Boolean(ev.weekly);
+        const seriesDates = isWeekly ? expandWeeklyDates(ev.date, ev.endDate || ev.date) : [];
+        const rangeLabel = isWeekly
+          ? `Wöchentlich (${seriesDates.length}x): ${ev.date} bis ${ev.endDate || ev.date}`
+          : ((ev.endDate && ev.endDate !== ev.date) ? `${ev.date} bis ${ev.endDate}` : (ev.date || '—'));
         if (ev.kind === 'team') {
           items.push({
             id: ev.id,
@@ -878,6 +899,8 @@
             time: ev.time || '',
             title: `${ev.team1} ${ev.event2}${ev.opponent ? ' · ' + ev.opponent : ''}`,
             detail: ev.note || '',
+            weekly: Boolean(ev.weekly),
+            seriesDates,
             cssClass: ''
           });
         } else if (ev.kind === 'coach') {
@@ -892,6 +915,8 @@
             time: ev.time || '',
             title: `Coach: ${ev.coach} abwesend (${rangeLabel})`,
             detail: ev.note || '',
+            weekly: Boolean(ev.weekly),
+            seriesDates,
             cssClass: 'coach-abs'
           });
         } else if (ev.kind === 'grey') {
@@ -907,6 +932,8 @@
             time: ev.time || '',
             title: `${ev.extraTeam} ${ev.event2 || ''}`.trim(),
             detail: ev.note || 'Zusatzinfo',
+            weekly: Boolean(ev.weekly),
+            seriesDates,
             cssClass: 'grey-extra'
           });
         }
@@ -1041,7 +1068,9 @@
     function renderCalendarGrid(sData, filteredItems) {
       const byDate = new Map();
       filteredItems.forEach(it => {
-        const days = expandDateRange(it.date, it.endDate || it.date);
+        const days = it.weekly
+          ? (it.seriesDates && it.seriesDates.length ? it.seriesDates : expandWeeklyDates(it.date, it.endDate || it.date))
+          : expandDateRange(it.date, it.endDate || it.date);
         days.forEach(iso => {
           if (!byDate.has(iso)) byDate.set(iso, []);
           byDate.get(iso).push(it);
@@ -1867,6 +1896,7 @@
             <form id="cal-form" class="row-form">
               <label>Startdatum <input type="date" name="date" value="${editingEv ? editingEv.date : state.selectedDayIso}" required /></label>
               <label>Enddatum <input type="date" name="endDate" value="${editingEv ? (editingEv.endDate || editingEv.date) : state.selectedDayIso}" /></label>
+              <label><input type="checkbox" name="weekly" ${editingEv && editingEv.weekly ? 'checked' : ''} /> Wöchentlich wiederholen (im Zeitraum)</label>
               <label>Uhrzeit <input type="time" name="time" value="${editingEv ? (editingEv.time || '') : ''}" /></label>
 
               ${activeMode === 'team' ? `
@@ -1981,6 +2011,7 @@
             kind: activeMode,
             date: startIso,
             endDate: endIso,
+            weekly: fd.get('weekly') === 'on',
             time: fd.get('time') || '',
             team1: fd.get('team1') || '',
             event2: fd.get('event2') || '',
@@ -2185,8 +2216,7 @@
         });
 
         document.getElementById('import-players-btn').addEventListener('click', () => {
-          const lines = (document.getElementById('bulk-players-text').value || '').split('
-').map(l => l.trim()).filter(Boolean);
+          const lines = (document.getElementById('bulk-players-text').value || '').split('\n').map(l => l.trim()).filter(Boolean);
           lines.forEach((line, idx) => {
             const parts = line.split(/[;|]/).map(s => s.trim());
             const nr = parts[0] || '—';
@@ -2522,8 +2552,7 @@
         });
 
         document.getElementById('import-matches-btn').addEventListener('click', () => {
-          const lines = (document.getElementById('bulk-matches-text').value || '').split('
-').map(l => l.trim()).filter(Boolean);
+          const lines = (document.getElementById('bulk-matches-text').value || '').split('\n').map(l => l.trim()).filter(Boolean);
           lines.forEach((line, idx) => {
             const p = line.split(/[;|]/).map(s => s.trim());
             const home = p[2] || '';
